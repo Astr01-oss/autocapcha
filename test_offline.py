@@ -1,12 +1,8 @@
 # -*- coding: utf-8 -*-
-"""
-Офлайн-тест на статичном скриншоте.
-Дополнительно включает OCR_DEBUG в ocr_engine для детального лога.
-"""
+"""Офлайн-проверка OCR на screenshot.png."""
 
 import cv2
 
-# Включаем debug-лог OCR до импорта движка
 import ocr_engine
 ocr_engine.OCR_DEBUG = True
 

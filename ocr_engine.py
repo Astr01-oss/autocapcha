@@ -1,12 +1,8 @@
 # -*- coding: utf-8 -*-
-"""
-OCR-движок:
-- визуальная детекция оператора (+/-) по кропу;
-- перебор разбиений слов на операнды (склейка пробелов);
-- устойчивое распознавание многозначных вариантов (CC + голосование);
-- левый кроп бара для цифр (не зависит от подсветки).
-"""
+"""OCR-движок с автоопределением Tesseract внутри сборки."""
 
+import os
+import sys
 import re
 from collections import Counter
 from difflib import SequenceMatcher
@@ -16,10 +12,34 @@ import pytesseract
 from PIL import Image
 import config
 
-if config.TESSERACT_CMD:
-    pytesseract.pytesseract.tesseract_cmd = config.TESSERACT_CMD
-
 OCR_DEBUG = False
+
+
+def get_bundled_resource_path(relative_path):
+    if hasattr(sys, "_MEIPASS"):
+        base_path = sys._MEIPASS
+    else:
+        base_path = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(base_path, relative_path)
+
+
+def _configure_tesseract():
+    portable_dir = get_bundled_resource_path("tesseract-portable")
+    exe_path = os.path.join(portable_dir, "tesseract.exe")
+    tessdata_dir = os.path.join(portable_dir, "tessdata")
+
+    if os.path.isfile(exe_path):
+        pytesseract.pytesseract.tesseract_cmd = exe_path
+        if os.path.isdir(tessdata_dir):
+            os.environ["TESSDATA_PREFIX"] = tessdata_dir
+        return
+
+    cmd = getattr(config, "TESSERACT_CMD", None)
+    if cmd and os.path.isfile(cmd):
+        pytesseract.pytesseract.tesseract_cmd = cmd
+
+
+_configure_tesseract()
 
 
 RU_NUMS = {
@@ -33,9 +53,6 @@ RU_NUMS = {
     "семнадцать": 17, "восемнадцать": 18, "девятнадцать": 19,
     "двадцать": 20, "тридцать": 30, "сорок": 40, "пятьдесят": 50,
 }
-
-
-# ---------------- Нормализация кириллицы/латиницы ----------------
 
 _LATIN_TO_CYR = {
     "p": "р", "P": "р",
@@ -65,8 +82,6 @@ def _strip_word_punct(word: str) -> str:
     return word.strip(" .,:;!?\"'«»‘’—–-")
 
 
-# ---------------- Fuzzy-распознавание числительных ----------------
-
 _FUZZY_MIN_RATIO = 0.75
 
 
@@ -89,20 +104,15 @@ def word_to_num(word: str):
             best_val = val
     if best_ratio >= _FUZZY_MIN_RATIO:
         if OCR_DEBUG:
-            print(f"[fuzzy] '{w}' -> '{best_val}' (ratio={best_ratio:.2f})")
+            try:
+                print(f"[fuzzy] '{w}' -> '{best_val}' (ratio={best_ratio:.2f})")
+            except Exception:
+                pass
         return best_val
     return None
 
 
-# ---------------- Визуальная детекция оператора ----------------
-
 def detect_operator_visual(img_bgr):
-    """
-    Определяет оператор по кропу задачи.
-    Возвращает '+' или '-'.
-    Логика: ищем плоский широкий компонент (минус) в средней части строки.
-    Если есть — '-', иначе '+' (плюс в этом сервисе основной).
-    """
     if img_bgr is None or img_bgr.size == 0:
         return '+'
 
@@ -112,7 +122,6 @@ def detect_operator_visual(img_bgr):
     diff = np.clip(max_ch - bg, 0, 255).astype(np.uint8)
     _, mask = cv2.threshold(diff, 25, 255, cv2.THRESH_BINARY)
 
-    # Ограничиваем среднюю часть строки, чтобы не поймать '=' справа
     x0 = int(w * 0.20)
     x1 = int(w * 0.65)
     region = np.zeros_like(mask)
@@ -121,40 +130,32 @@ def detect_operator_visual(img_bgr):
     num, labels, stats, _ = cv2.connectedComponentsWithStats(region, 8)
     for i in range(1, num):
         x, y, ww, hh, area = stats[i]
-        # Плоский широкий компонент — признак минуса
         if hh <= 3 and ww >= 4 and area >= 6:
             return '-'
     return '+'
 
 
-# ---------------- Разбор примера ----------------
-
 def parse_task_candidates(text: str, visual_op=None):
-    """
-    Возвращает список возможных ответов (первый — самый вероятный).
-    visual_op ('+', '-') имеет приоритет над OCR-оператором.
-    """
     if not text:
         return []
 
-    # 1. Нормализация
     t = text.lower()
     t = "".join(_LATIN_TO_CYR.get(c, c) for c in t)
 
-    # 2. Отрезаем хвост после '='
     if "=" in t:
         t = t.split("=", 1)[0]
 
-    # 3. Операторы и чистка
     t = t.replace("×", "*").replace("х", "*")
     t = t.replace("—", "-").replace("–", "-").replace("−", "-")
     t = re.sub(r"[^a-zа-яё0-9\s+\-*/]", " ", t)
     t = re.sub(r"\s+", " ", t).strip()
 
     if OCR_DEBUG:
-        print(f"[parse_task] normalized: {t!r} visual_op={visual_op!r}")
+        try:
+            print(f"[parse_task] normalized: {t!r} visual_op={visual_op!r}")
+        except Exception:
+            pass
 
-    # 4. Определяем оператор
     m_op = re.search(r"([+\-*/])", t)
     if visual_op in ('+', '-'):
         op = visual_op
@@ -163,12 +164,9 @@ def parse_task_candidates(text: str, visual_op=None):
     else:
         op = '+'
 
-    # 5. Слова-числительные
     words = re.findall(r"[а-яё]+", t)
     if len(words) < 2:
-        # Иногда OCR склеивает всё в одно слово — пробуем всё слово как конкатенацию
         joined = "".join(words)
-        # Пытаемся разбить на два числительных перебором по длине
         for i in range(1, len(joined)):
             a = word_to_num(joined[:i])
             b = word_to_num(joined[i:])
@@ -183,7 +181,6 @@ def parse_task_candidates(text: str, visual_op=None):
                     return [a // b]
         return []
 
-    # 6. Перебор разбиений слов на два операнда (склейка пробелов)
     solutions = []
     n = len(words)
     for split in range(1, n):
@@ -205,7 +202,6 @@ def parse_task_candidates(text: str, visual_op=None):
         elif op == '/' and b != 0:
             solutions.append(a // b)
 
-    # Убираем дубли, сохраняя порядок
     seen = set()
     unique = []
     for s in solutions:
@@ -219,8 +215,6 @@ def parse_task(text: str, visual_op=None):
     cands = parse_task_candidates(text, visual_op=visual_op)
     return cands[0] if cands else None
 
-
-# ---------------- Препроцессоры для задачи ----------------
 
 def _prep_bg_subtract(img_bgr):
     max_ch = np.max(img_bgr, axis=2).astype(np.int16)
@@ -303,12 +297,7 @@ _PREPROCESSORS = (
 )
 
 
-# ---------------- Распознавание задачи ----------------
-
 def ocr_russian_task_robust(img_bgr):
-    """
-    Возвращает (text, answer). Визуальный оператор учитывается приоритетно.
-    """
     visual_op = detect_operator_visual(img_bgr)
     best_text = ""
 
@@ -340,8 +329,6 @@ def ocr_russian_task_robust(img_bgr):
     return best_text, None
 
 
-# ---------------- Распознавание вариантов ----------------
-
 _LETTER_TO_DIGIT = {
     "O": "0", "o": "0", "D": "0", "Q": "0", "С": "0", "C": "0",
     "I": "1", "l": "1", "L": "1", "|": "1", "!": "1",
@@ -372,11 +359,6 @@ def _extract_digits(raw_text: str) -> str:
 
 
 def _tight_digit_crop(cell_bgr):
-    """
-    Цифры всегда стоят слева в баре. Берём левые 40% (не менее 40 px),
-    там ищем столбцовой проекцией точные X-границы цифр.
-    Это устраняет обрезку второй цифры и влияние подсветки.
-    """
     if cell_bgr is None or cell_bgr.size == 0:
         return None
 
@@ -411,12 +393,10 @@ def _tight_digit_crop(cell_bgr):
         x2 = min(left.shape[1], x2 + pad + 1)
         return left[:, x1:x2]
 
-    # Fallback: левая часть без точной обрезки
     return left[:, :max(12, int(left.shape[1] * 0.7))]
 
 
 def _count_digit_components(tight_bgr):
-    """Считаем связные компоненты цифр. '11'→2, '5'→1, '13'→2."""
     gray = cv2.cvtColor(tight_bgr, cv2.COLOR_BGR2GRAY)
     _, mask = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     num, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
@@ -430,15 +410,6 @@ def _count_digit_components(tight_bgr):
 
 
 def ocr_option_number(cell_bgr):
-    """
-    Устойчивое распознавание числа варианта:
-    - левый кроп (40%) → не режется вторая цифра;
-    - CC + aspect → ожидание многозначности;
-    - собираем все результаты со всех PSM;
-    - если ожидаем multi и есть multi-результаты → голосование среди них;
-    - если multi-результат встречается >=2 раз → он побеждает;
-    - иначе — голосование среди всех.
-    """
     tight = _tight_digit_crop(cell_bgr)
     if tight is None:
         return ""
@@ -464,13 +435,15 @@ def ocr_option_number(cell_bgr):
     ]
 
     if OCR_DEBUG:
-        print(f"[ocr_option_number] tight={w}x{h} aspect={aspect:.2f} "
-              f"cc={cc} expect_multi={expect_multi}")
+        try:
+            print(f"[ocr_option_number] tight={w}x{h} aspect={aspect:.2f} "
+                  f"cc={cc} expect_multi={expect_multi}")
+        except Exception:
+            pass
 
     results = []
     for v in padded_variants:
         pil = Image.fromarray(v)
-        # Всегда пробуем все PSM, включая 10 — фильтрация ниже
         for psm in (10, 7, 8, 6, 13):
             try:
                 txt = pytesseract.image_to_string(
@@ -480,7 +453,10 @@ def ocr_option_number(cell_bgr):
                 continue
             digits = _extract_digits(txt)
             if OCR_DEBUG:
-                print(f"    psm={psm:2d} raw={txt!r} digits={digits!r}")
+                try:
+                    print(f"    psm={psm:2d} raw={txt!r} digits={digits!r}")
+                except Exception:
+                    pass
             if digits and 1 <= len(digits) <= 4:
                 results.append(digits)
 

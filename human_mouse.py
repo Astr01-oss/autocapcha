@@ -1,9 +1,5 @@
 # -*- coding: utf-8 -*-
-"""
-Человекоподобное управление мышью:
-плавное движение по кривой Безье, лёгкое дрожание, короткие паузы.
-Длительность движения берётся из config.MOVE_DURATION_MIN/MAX.
-"""
+"""Человекоподобное управление мышью."""
 
 import random
 import time
@@ -25,7 +21,7 @@ def _bezier_point(p0, p1, p2, p3, t):
 def human_move_to(target_x, target_y, duration=None):
     if duration is None:
         duration = random.uniform(config.MOVE_DURATION_MIN, config.MOVE_DURATION_MAX)
-    duration = max(0.08, duration)  # не опускаемся до «телепорта»
+    duration = max(0.08, duration)
 
     start_x, start_y = pyautogui.position()
     end_x, end_y = float(target_x), float(target_y)
@@ -55,7 +51,6 @@ def human_move_to(target_x, target_y, duration=None):
         pyautogui.moveTo(x, y)
         time.sleep(duration / steps)
 
-    # Лёгкое дрожание после прибытия (1 итерация вместо 1–3)
     for _ in range(config.JITTER_ITERATIONS):
         dx = random.randint(-2, 2)
         dy = random.randint(-2, 2)

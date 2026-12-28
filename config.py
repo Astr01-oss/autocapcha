@@ -2,16 +2,16 @@
 """Настройки бота."""
 
 # --- Отладка ---
-DEBUG = False
+DEBUG = True
 DEBUG_MAX_WIDTH = 1200
 
-# --- Tesseract ---
+# --- Tesseract (используется как fallback, если нет tesseract-portable) ---
 TESSERACT_CMD = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 TESSERACT_LANG = "rus"
 
 # --- Область поиска капчи (в долях экрана) ---
-# Сужено на 10% с каждой стороны относительно (0.10, 0.05, 0.80, 0.90):
-SEARCH_REGION_REL = (0.35, 0.05, 0.30, 0.80)  # left, top, width, height
+DEFAULT_SEARCH_REGION_REL = (0.20, 0.15, 0.60, 0.70)
+SEARCH_REGION_REL = DEFAULT_SEARCH_REGION_REL
 
 # --- HSV-диапазон жёлтой кнопки «Ответить» ---
 CONFIRM_HSV_LOW = (18, 80, 80)
@@ -45,3 +45,11 @@ POST_CLICK_COOLDOWN = (0.0, 0.0)
 MOVE_DURATION_MIN = 0.15
 MOVE_DURATION_MAX = 0.35
 JITTER_ITERATIONS = 1
+
+# --- Цикл нажатий клавиши ---
+KEY_HOLD_ENABLED = True
+KEY_HOLD_KEY = "e"
+KEY_HOLD_PRESS_SEC = 7.0
+KEY_HOLD_RELEASE_SEC = 7.0
+KEY_HOLD_INTERVAL = 0.05
+KEY_HOLD_BACKEND = "auto"  # auto | pydirectinput | pyautogui

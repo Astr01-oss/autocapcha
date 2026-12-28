@@ -1,8 +1,5 @@
 # -*- coding: utf-8 -*-
-"""
-Детекция капчи + выбор ответа.
-Использует визуальную детекцию оператора и кандидатов операторов.
-"""
+"""Детекция капчи и выбор ответа."""
 
 import random
 import cv2
@@ -172,7 +169,6 @@ def analyze_frame(frame_bgr):
     result["found"] = True
     result["confirm_rect"] = confirm
 
-    # --- Задача ---
     search_x1 = bx - int(bw * 0.05)
     search_x2 = bx + bw + int(bw * 0.05)
     search_y1 = max(0, by - int(bh * 6.5))
@@ -195,13 +191,11 @@ def analyze_frame(frame_bgr):
     text, ans = ocr_russian_task_robust(task_crop)
     result["task_text"] = text
 
-    # Кандидаты с визуальным оператором
     visual_op = detect_operator_visual(task_crop)
     candidates = parse_task_candidates(text, visual_op=visual_op)
     if not candidates and ans is not None:
         candidates = [ans]
 
-    # --- Варианты ---
     opt_y1 = ty + th + int(bh * config.OPTIONS_GAP_TOP_BTN)
     opt_y2 = by - int(bh * config.OPTIONS_GAP_BOTTOM_BTN)
     opt_x1 = bx + int(bw * 0.02)
@@ -237,7 +231,6 @@ def analyze_frame(frame_bgr):
         })
     result["options"] = options
 
-    # --- Сопоставление кандидатов с опциями ---
     target = None
     chosen_ans = candidates[0] if candidates else ans
     if candidates and options:
@@ -269,7 +262,6 @@ def analyze_frame(frame_bgr):
     else:
         result["status"] = "PARSE_FAILED" if chosen_ans is None else "NO_MATCH"
 
-    # --- modal_rect ---
     xs_all = [task_rect[0], task_rect[0] + task_rect[2], bx, bx + bw]
     ys_all = [task_rect[1], by + bh]
     for opt in options:

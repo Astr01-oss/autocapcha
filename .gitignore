@@ -1,0 +1,117 @@
+# ============================================================
+#  CaptchaBot — .gitignore
+#  Исключает личные данные, скриншоты капч, бинарники и сборки
+# ============================================================
+
+# --- Пользовательские настройки (личные данные / конфигурация ПК) ---
+settings.json
+settings.local.json
+config.local.py
+
+# --- Секреты и ключи (на всякий случай) ---
+.env
+.env.*
+*.pem
+*.key
+secrets.*
+credentials.*
+
+# --- Скриншоты капч и отладочные изображения ---
+#     (материалы сторонних сервисов/игр — не коммитим)
+screenshot.png
+screenshot*.png
+screenshots/
+captcha*.png
+debug_task_crop.png
+debug_option_*.png
+debug_bar_*_raw.png
+debug_*.png
+*.mp4
+*.avi
+*.mov
+
+# --- Логи ---
+*.log
+logs/
+log.txt
+
+# --- Tesseract portable (сторонние бинарники — скачиваются отдельно) ---
+tesseract-portable/
+tesseract/
+tessdata/
+
+# --- Сборки PyInstaller / Nuitka и любые бинарники ---
+build/
+dist/
+*.spec.bak
+*.exe
+*.dll
+*.so
+*.dylib
+*.pyd
+*.msi
+*.zip
+*.7z
+*.rar
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+.hypothesis/
+instance/
+.webassets-cache
+site-packages/
+
+# --- Виртуальные окружения ---
+venv/
+.venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# --- IDE / редакторы ---
+.vscode/
+.idea/
+*.iml
+*.ipr
+*.iws
+.eclim*
+*.swp
+*.swo
+*~
+.project
+.pydevproject
+.ropeproject
+
+# --- OS-мусор ---
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# --- Jupyter / временные ---
+.ipynb_checkpoints/
+*.tmp
+*.temp
+*.bak
+*.orig
